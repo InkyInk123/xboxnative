@@ -1,1 +1,550 @@
-
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  offline-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shell syntax
+        run: |
+          set -e
+          find . -name '*.sh' -not -path './.git/*' -print0 | xargs -0 -n1 bash -n
+          bash -n xn
+      - name: python compile
+        run: |
+          set -e
+          find . -name '*.py' -not -path './.git/*' -print0 | xargs -0 -n1 python3 -m py_compile
+      - name: synthetic input routing fixture
+        run: bash src/xbox-test/uwph/input/tests/run-route-test.sh
+      - name: DPI awareness context encoding
+        run: bash src/xbox-test/uwph/user32/tests/run-dpi-context-test.sh
+      - name: RawInput registration, ring and ABI
+        run: bash src/xbox-test/uwph/user32/tests/run-raw-input-test.sh
+      - name: synthetic pad HID device layout
+        run: bash src/xbox-test/uwph/hid/tests/run-pad-device-test.sh
+      - name: synthetic pad handle registry and hid.dll answers
+        run: bash src/xbox-test/uwph/hid/tests/run-pad-registry-test.sh
+      - name: "cmd.txt gpad pad-injection: parser, timing and release"
+        run: c++ -std=c++17 -O2 -Wall -Wextra -Werror -Isrc/xbox-test/uwph/xinput src/xbox-test/uwph/xinput/gpad-test.cpp -o /tmp/gpad-test && /tmp/gpad-test
+      - name: "GameInput v0 bridge: routing, version negotiation and input snapshots"
+        run: c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/uwph/gameinput/core-test.cpp -o /tmp/gameinput-core-test && /tmp/gameinput-core-test
+      - name: "cmd.txt key injection: parser and timing"
+        run: c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/key-script.cpp -o /tmp/key-script-test && /tmp/key-script-test
+      - name: offline unit tests
+        run: |
+          set -e
+          python3 -I src/tools/tests/test_source_layout.py
+          python3 -I src/xbox-test/app/tests/include-scope-test.py
+          bash src/xbox-test/app/tests/session-restore.sh
+          bash src/xbox-test/app/tests/d3d12-sm-cap.sh
+          bash src/xbox-test/app/tests/launch-status.sh
+          bash src/xbox-test/app/tests/launch-target.sh
+          bash src/xbox-test/app/tests/launch-bugbot-guards.sh
+          bash src/xbox-test/app/tests/guest-overlay-input.sh
+          bash src/xbox-test/app/tests/corewindow-lifetime-test.sh
+          bash src/xbox-test/app/tests/extract-icon-test.sh
+          bash src/xbox-test/app/tests/selftest-plan.sh
+          bash src/xbox-test/app/tests/net-probe.sh
+          bash src/xbox-test/app/tests/play-d3d11-so-state.sh
+          bash src/xbox-test/app/tests/play-d3d11-gs-halo.sh
+          bash src/xbox-test/app/tests/play-d3d11-compute-tess.sh
+          bash src/xbox-test/app/tests/play-d3d12-order.sh
+          bash src/xbox-test/app/tests/d3d12-readback-contract.sh
+          bash src/xbox-test/app/tests/d3d12-dxil-contract.sh
+          bash src/xbox-test/app/tests/d3d12-validator-cap.sh
+          bash src/xbox-test/app/tests/d3d10-readback-contract.sh
+          bash src/xbox-test/app/tests/steam-app-ticket.sh
+          bash src/xbox-test/app/tests/steam-client-package.sh
+          bash src/xbox-test/app/tests/steam-token-store.sh
+          bash src/xbox-test/app/tests/steam-genuine.sh
+          bash src/xbox-test/app/tests/launch-report.sh
+          bash src/xbox-test/app/tests/redact.sh
+          bash src/xbox-test/app/tests/fna-driver.sh
+          bash src/xbox-test/app/tests/multi-store-test.sh
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/x86-route.cpp -o /tmp/x86-route-test
+          /tmp/x86-route-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/x86-file-guard.cpp -o /tmp/x86-file-guard-test
+          /tmp/x86-file-guard-test
+          c++ -std=c++17 -O2 -mno-red-zone -Wall -Wextra -Werror src/xbox-test/app/tests/x86-cursor.cpp -o /tmp/x86-cursor-test
+          /tmp/x86-cursor-test
+          c++ -std=c++17 -O2 -mno-red-zone -Wall -Wextra -Werror src/xbox-test/app/tests/x86-wsa-error.cpp -o /tmp/x86-wsa-error-test
+          /tmp/x86-wsa-error-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/x86-console-ini-res-ws2.cpp -o /tmp/x86-console-ini-res-ws2-test
+          /tmp/x86-console-ini-res-ws2-test
+          python3 -I src/xbox-test/app/tests/launch-result-test.py
+          python3 -I src/xbox-test/app/tests/wine-probe-test.py
+          python3 -I src/xbox-test/app/tests/fna-driver-test.py
+          python3 -I src/xbox-test/tools/tests/test_play_test_transport.py
+          python3 -I src/xbox-test/tools/tests/test_play_sweep.py
+          python3 -I src/xbox-test/tools/tests/test_xn.py
+          python3 -m unittest src/xbox-test/app/tests/test_store_badge.py
+          python3 -m unittest src/xbox-test/dp/test-verify-depot.py
+          python3 -m unittest discover -s src/xbox-test/app/donors -p 'test_*.py'
+          python3 -m unittest discover -s src/xbox-test/kit -p 'test_*.py'
+          python3 -m unittest src/tools/tests/test_pe_drop_empty_pdata.py
+          python3 -I src/tools/tests/test_steam_provider_exports.py
+          python3 -I src/tools/tests/test_build_speedups.py
+          python3 -I src/tools/tests/test_gen_x86_spec_thunks.py
+          python3 -m unittest discover -s src/xbox-test/uwph/display -p 'test_*.py'
+          python3 -I -m unittest discover -s src/tools/xbox/tests -p 'test_load_config.py'
+          python3 -m unittest src/xbox-test/audio/tests/test_audit_imports.py
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/audio/tests/wasapi-resilience.cpp -o /tmp/wasapi-resilience-test
+          /tmp/wasapi-resilience-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/uwph/dsound/engine-state-test.cpp -o /tmp/dsound-engine-state-test
+          /tmp/dsound-engine-state-test
+          python3 -m unittest src/research/sysx/test_audit.py
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/apibadge_test.cpp -o /tmp/apibadge-test
+          /tmp/apibadge-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/shared/tests/wine_load_config_test.cpp -o /tmp/wine-config-test
+          /tmp/wine-config-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/shared/tests/msvc_load_config_test.cpp -o /tmp/msvc-config-test
+          /tmp/msvc-config-test
+          bash src/xbox-test/app/tests/steam_cloud_test.sh
+          bash src/xbox-test/app/tests/http-concurrent-state.sh
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/steam_achievements_test.cpp -o /tmp/steam-achievements-test
+          /tmp/steam-achievements-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/steam_auth_test.cpp -o /tmp/steam-auth-test
+          /tmp/steam-auth-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/steam_presence_test.cpp -o /tmp/steam-presence-test
+          /tmp/steam-presence-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/steam_interface_tap_test.cpp -o /tmp/steam-interface-tap-test
+          /tmp/steam-interface-tap-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/steam_leaderboards_test.cpp -o /tmp/steam-leaderboards-test
+          /tmp/steam-leaderboards-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/steam_lobbies_test.cpp -o /tmp/steam-lobbies-test
+          /tmp/steam-lobbies-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/steam_matchmaking_test.cpp -o /tmp/steam-matchmaking-test
+          /tmp/steam-matchmaking-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/steam_host_test.cpp -o /tmp/steam-host-test
+          /tmp/steam-host-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/steam_ownership_gate_test.cpp -o /tmp/steam-ownership-gate-test
+          /tmp/steam-ownership-gate-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/steam_persona_test.cpp -o /tmp/steam-persona-test
+          /tmp/steam-persona-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/game_library_test.cpp -o /tmp/game-library-test
+          /tmp/game-library-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/detail-input.cpp -o /tmp/detail-input-test
+          /tmp/detail-input-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/playable_test.cpp -o /tmp/playable-test
+          /tmp/playable-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/detail-after-download.cpp -o /tmp/detail-after-download-test
+          /tmp/detail-after-download-test
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/depot_select_test.cpp -o /tmp/depot-select-test
+          /tmp/depot-select-test
+          python3 src/xbox-test/app/depot-fixtures/validate-vectors.py
+      - name: strict resolver policy unit test
+        run: bash src/xbox-test/uwph/strict-policy/tests/run-policy-test.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: offline VRX log reviewer tests
+        run: |
+          node --test src/xbox-test/vrx/tests/check-vrx-log.test.mjs src/xbox-test/vrx/tests/review-vrx-log.test.mjs
+      - name: build scripts parse their pins (offline)
+        run: |
+          set -e
+          bash src/tools/build-wine-donors.sh --dry-run
+          bash src/tools/fetch-boxedwine.sh --dry-run
+          bash src/tools/build-mesa-d3d12.sh --dry-run
+          bash src/tools/tests/test_build_mesa_d3d12.sh
+          bash src/tools/tests/test_mesa_patches_apply.sh
+          bash src/xbox-test/app/tests/mesa-dxil-package.sh
+          bash src/tools/build-vulkan-loader.sh --dry-run
+          bash src/tools/tests/test_build_vulkan_loader.sh
+          bash src/tools/build-mesa-dzn.sh --dry-run
+          bash src/tools/tests/test_build_mesa_dzn.sh
+      - name: no secrets / binaries committed
+        run: |
+          if git ls-files | grep -E '\.(pfx|key|pem|exe|dll|so|msix|appx|zip|7z|tar|gz|xz)$'; then
+            echo "forbidden binary/secret file types are committed (build third-party binaries with src/tools/build-*.sh instead)"; exit 1
+          fi
+          if git grep -nIE 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30,}|tskey-[A-Za-z0-9-]{10,}|7656119[0-9]{10}' -- . ':!.github'; then
+            echo "possible secret or SteamID committed"; exit 1
+          fi
+  launcher-uwp-compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: clang-19 lld-19 llvm-19 binutils-mingw-w64-x86-64 g++-mingw-w64-x86-64 wine wine64
+      - uses: dtolnay/rust-toolchain@1.90.0
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/cargo-target
+          key: xwin-cargo-${{ runner.os }}-0.10.0-rust-1.90.0
+      - name: Cache pinned xwin SDK and CRT
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/uwp-crossbuild/xwin
+            ~/.cache/uwp-crossbuild/xwin-download
+          key: xwin-${{ runner.os }}-0.10.0-sdk-10.0.26100-crt-14.44.17.14
+      - name: Install pinned xwin
+        run: CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-target" cargo install xwin --version 0.10.0 --locked --root "$RUNNER_TEMP/xwin"
+      - name: Fetch pinned UWP crossbuild wrapper
+        run: bash src/tools/fetch-uwp-crossbuild.sh
+      - name: Restore hash-verified Windows SDK headers
+        run: |
+          set -euo pipefail
+          xwin="$HOME/.cache/uwp-crossbuild/xwin"
+          if [[ ! -f "$xwin/crt/include/vcruntime.h" || ! -f "$xwin/sdk/include/um/windows.h" ]]; then
+            "$RUNNER_TEMP/xwin/bin/xwin" --accept-license --arch x86_64 --variant desktop \
+              --sdk-version 10.0.26100 --crt-version 14.44.17.14 \
+              --cache-dir "$HOME/.cache/uwp-crossbuild/xwin-download" \
+              splat --output "$xwin"
+          fi
+      - name: Compile launcher with the UWP header partition
+        run: CLANG_CL=clang-cl-19 bash src/xbox-test/app/tests/uwp-launcher-compile.sh
+      # The user32 feed suites load the UWP-partition uwph-u32c.dll that build.sh
+      # links with this same toolchain, so they run in this job.
+      - name: Put the LLVM 19 tools on PATH for the user32 build
+        run: echo "/usr/lib/llvm-19/bin" >> "$GITHUB_PATH"
+      - name: Build the user32 record DLL with the UWP toolchain
+        run: bash src/xbox-test/uwph/user32/build.sh
+      - name: user32 CoreWindow feed and CreateWindow size under Wine
+        run: |
+          mkdir -p "$RUNNER_TEMP/wine-prefix"
+          export WINEPREFIX="$RUNNER_TEMP/wine-prefix" PRUN_WINEPREFIX="$RUNNER_TEMP/wine-prefix"
+          bash src/xbox-test/uwph/user32/corewindow-feed-test.sh
+          bash src/xbox-test/uwph/user32/create-size-test.sh
+      - name: large static TLS thread exit with the packaged carrier under Wine
+        run: WINEPREFIX="$RUNNER_TEMP/wine-prefix" bash src/xbox-test/app/tests/tls-thread-exit.sh
+  registry-persistence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install registry test toolchain
+        timeout-minutes: 30
+        uses: ./.github/actions/apt-install
+        with:
+          packages: gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 gcc-mingw-w64-i686 wine64 wine lld
+      - name: Registry persistence and write-failure regression
+        run: bash src/xbox-test/uwph/host/run-reg-selftest.sh
+      - name: Vulkan driver registry replaces stale entries on upgrade
+        run: bash src/xbox-test/app/tests/vulkan-registry-stale.sh
+      - name: Owned x86 Steam provider gate and PE32 import resolution
+        run: bash src/xbox-test/app/tests/x86-steam-provider.sh
+      - name: "Audio ABI contract: XAudio2 and WASAPI SDK signatures"
+        run: bash src/xbox-test/audio/tests/xaudio2-contract.sh
+      - name: Registry crash consistency (eight cycles)
+        run: bash src/xbox-test/uwph/host/run-reg-killtest.sh
+      - name: Inert Wine config opt-in and active-config rejection
+        run: bash src/xbox-test/uwph/host/tests/run-load-config.sh
+      - name: Host MLP wine-pe donor route contract
+        run: bash src/xbox-test/uwph/host/test-mlp-wine-pe.sh
+      - name: Launcher mapped-image load-config rejection
+        run: bash src/xbox-test/app/tests/load-config.sh
+      - name: PE32+ unwind registration accepts sorted ranges and rejects corrupt tables
+        run: bash src/xbox-test/app/tests/unwind-registration.sh
+      - name: Delete game removes only its install folder
+        run: bash src/xbox-test/app/tests/game-delete.sh
+      - name: Storage move copies, verifies and markers atomically
+        run: bash src/xbox-test/app/tests/move-game.sh
+      - name: Install marker requires payload (health check)
+        run: bash src/xbox-test/app/tests/install-health.sh
+      - name: Free space figures and launcher leftovers
+        run: bash src/xbox-test/app/tests/storage-report.sh
+      - name: UI toolkit, launcher screens, guide overlay and unlock logic (native renders and asserts)
+        run: |
+          bash src/xbox-test/app/tests/ui-render.sh
+          bash src/xbox-test/app/tests/ui-launcher.sh
+          bash src/xbox-test/app/tests/ui-guide.sh
+          bash src/xbox-test/app/tests/ui-nav.sh
+          bash src/xbox-test/app/tests/ui-unlocks.sh
+      # The legacy->flip swap-chain conversion both guest routes share (the
+      # factory's CreateSwapChain override and D3D11CreateDeviceAndSwapChain):
+      # host logic, so Wine runs it headless.
+      - name: Shared legacy swap-chain conversion rules
+        run: bash src/xbox-test/app/tests/swap-chain-convert.sh
+      # The GPU drain the ResizeBuffers hook runs must submit the event query
+      # (End, Flush) before polling GetData; fake COM objects assert the exact
+      # call order. Host logic, so Wine runs it headless.
+      - name: Resize drain submits the query before waiting on it
+        run: bash src/xbox-test/app/tests/drain-order.sh
+      # The launcher's guest watchdog decision: a contained fault or a finished
+      # guest thread reports dead immediately, present silence only past the
+      # threshold, out-of-order QPC reads never read as silence, and the math
+      # is safe near a QPC wrap. Pure logic, Wine headless.
+      - name: Guest watchdog decision reports dead by fault, exit and silence
+        run: bash src/xbox-test/app/tests/guest-watchdog.sh
+      # The round-6 redesign (bugbot r4559305219): while dead the launcher
+      # presents its OWN composition surface and must never touch the guest's
+      # device, context or swap chain (the guest may be blocked inside
+      # Present; the immediate context is not free-threaded). This grep-style
+      # audit fails CI if the dead branch of Run() regains a guest-side call.
+      - name: Dead-path source audit keeps guest objects out of the dead branch
+        run: bash src/xbox-test/app/tests/dead-path-audit.sh
+      # The opt-in present pacing (LocalState\present.txt): parse errors fall
+      # back to off, sync clamps to 0..4, and the fps-cap limiter spaces
+      # presents one slot apart on a fake clock. The header is pure (no
+      # WinRT/COM), so this compiles with mingw and runs headless.
+      - name: "Present pacing: parse, sync clamp, fake-clock cap"
+        run: bash src/xbox-test/app/tests/present-pacing.sh
+      # Every vtable slot the diagnostics and the swap-chain overlay hook by
+      # number is checked against the SDK's own vtbl structs with offsetof; a
+      # drifted slot fails this build instead of forwarding to the wrong method
+      # on the console. Compile-only, no device or Wine needed.
+      - name: D3D11 diagnostics slot audit against the SDK vtable order
+        run: bash src/xbox-test/app/tests/d3d11-diag-slots.sh
+      # The Wine runs of d3d11-diag are off-device only (Wine's d3d11 takes a
+      # page fault on this runner, see wine-diag-suites), but the fixture and
+      # host/d3d11_diag.h must keep building together: compile and link, no
+      # device, no Wine.
+      - name: D3D11 diagnostics contract fixture builds
+        run: bash src/xbox-test/app/tests/d3d11-diag.sh --build-only
+      # The dead page's DirectComposition slots (bugbot r4559524004): the
+      # real <dcomp.h> declares SetContent at vtable slot 15; the slots
+      # main.cpp relies on are derived from that header with a
+      # pointer-to-member walker and asserted, so a hand-counted or drifted
+      # slot fails CI instead of forwarding to the wrong method. mingw g++
+      # (the crossbuild's family), Wine headless.
+      - name: DComp dead-page slot audit against the real dcomp.h
+        run: bash src/xbox-test/app/tests/dcomp-slots.sh
+      # The redundant-resize elision decision (host/resize_elide.h): same-mode
+      # requests elide, real differences forward, BufferCount 0 and
+      # DXGI_FORMAT_UNKNOWN normalise to keep, the waitable flag bit strips,
+      # and the resizeelide.txt opt-out parses. Pure functions, host toolchain.
+      - name: "Redundant-resize elision decision unit tests"
+        run: bash src/xbox-test/app/tests/resize-elision.sh
+      - name: "D3D11 resize trace ring contract"
+        run: bash src/xbox-test/app/tests/d3d11-resize-trace.sh
+      # Every VK_SUCCESS check in the Vulkan fixtures must report the real
+      # VkResult; a literal 0 beside one is exactly what masked the console's
+      # real failure as "vkEndCommandBuffer result=0" (PR #195). Scan-only.
+      - name: Vulkan fixture VkResult passthrough audit
+        run: bash src/xbox-test/app/tests/vk-result-audit.sh
+  strict-imports:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install cross compiler and Wine
+        timeout-minutes: 30
+        uses: ./.github/actions/apt-install
+        with:
+          packages: gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 llvm lld wine64
+      - name: exercise strict named and ordinal imports
+        run: bash src/xbox-test/uwph/host/tests/run-strict-imports.sh --run
+      - name: retain logging in the SWC mapped-entry caller
+        run: bash src/xbox-test/uwph/host/tests/run-swc-logging.sh
+  guest-pe-inspection:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install PE inspection tools
+        timeout-minutes: 30
+        uses: ./.github/actions/apt-install
+        with:
+          packages: gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 llvm lld
+      - name: inspect synthetic no-CRT guest
+        run: bash src/xbox-test/uwph/guest-fixture/check-pe.sh
+  u32c-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install cross compiler, PE tools and Wine
+        timeout-minutes: 30
+        uses: ./.github/actions/apt-install
+        with:
+          packages: g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 llvm lld wine64 wine
+      # The mapped regression PE gates every Play launch, and it runs inside the
+      # launcher's own process where the UI thread publishes the connected pad
+      # slots every frame. Running it only with no pad connected is what let a
+      # stale empty-device-list assertion reach the console and block every
+      # launch once a pad was plugged in; this runs it with pads published too,
+      # and twice in one process (the gate is re-entrant: a failed run is
+      # retried, and a self-test step can follow a PE32 fixture).
+      - name: mapped user32 regression PE with pads published, and twice in one process
+        run: bash src/xbox-test/uwph/user32/tests/run-u32c-gate-test.sh
+      - name: wsprintf formatter matches documented user32 contract
+        run: bash src/xbox-test/app/tests/wsprintf.sh
+  d3d10-shim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install cross compiler and PE tools
+        timeout-minutes: 30
+        uses: ./.github/actions/apt-install
+        with:
+          packages: g++-mingw-w64-x86-64 llvm lld
+      # Build and inspect only: the shim must import nothing but what Play routes,
+      # have no writable code section, and export the entry points. Driving it
+      # against Wine's d3d11 is src/xbox-test/uwph/d3d10/test.sh, run locally.
+      - name: build the D3D10 shim and inspect its PE
+        run: bash src/xbox-test/uwph/d3d10/build.sh "$RUNNER_TEMP/d3d10-shim"
+  d3d9-shim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install cross compiler and PE tools
+        timeout-minutes: 30
+        uses: ./.github/actions/apt-install
+        with:
+          packages: g++-mingw-w64-x86-64 llvm lld wine64
+      # Build/inspect the shim and compile its managed texture descriptor
+      # regression; the device-backed Wine contract remains a local test.
+      - name: build the D3D9 shim and inspect its PE
+        run: bash src/xbox-test/uwph/d3d9/build.sh "$RUNNER_TEMP/d3d9-shim"
+      # The shim translates shader model 1-3 bytecode with this DLL, which it
+      # loads by name from the runtime directory. Building it here proves the
+      # pinned donor still compiles CRT-free and keeps its single export.
+      - name: build the D3D9 shader translator and inspect its PE
+        run: bash src/tools/build-d3d9-translator.sh "$RUNNER_TEMP/d3d9-translator"
+      # The console's d3d9-triangle selftest faults on the fixed-function
+      # POSITIONT path this regression pins: the translator must emit the
+      # POSITIONT input with the SV_Position system value in both signatures.
+      # The driver never opens a d3d11 device, so headless CI can run it.
+      - name: D3D9 translator POSITIONT signature regression
+        run: bash src/tools/d3d9-translator/test-positiont.sh "$RUNNER_TEMP/d3d9-translator"
+      # The console's d3d9-triangle selftest faulted inside dxilconv because the
+      # fixed-function pixel shader declared a sampler for a stage that never
+      # reads its texture. This regression pins the fix: the textureless stage's
+      # DXBC carries no dcl_sampler/dcl_resource/sample, and the textured one
+      # keeps all three. The driver includes ffp.h itself, so the tokens are the
+      # shim's own, and it never opens a d3d11 device (headless CI can run it).
+      - name: D3D9 fixed-function pixel shader texture-stage regression
+        run: bash src/tools/d3d9-translator/test-ffp-no-texture.sh "$RUNNER_TEMP/d3d9-translator"
+      # Compile-time regression: the shim's managed 2x2 texture descriptor
+      # must be DEFAULT + SRV with no CPU access or misc flags.
+      - name: D3D9 managed texture descriptor regression
+        run: x86_64-w64-mingw32-g++ -std=c++17 -fsyntax-only src/xbox-test/uwph/d3d9/test.cpp
+  wine-diag-suites:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: install cross compiler and Wine
+        timeout-minutes: 30
+        uses: ./.github/actions/apt-install
+        with:
+          packages: g++-mingw-w64-x86-64 wine wine64
+      - name: create the Wine prefix
+        run: |
+          mkdir -p "$RUNNER_TEMP/wine-prefix"
+          echo "WINEPREFIX=$RUNNER_TEMP/wine-prefix" >> "$GITHUB_ENV"
+          echo "PRUN_WINEPREFIX=$RUNNER_TEMP/wine-prefix" >> "$GITHUB_ENV"
+          echo "WINEDLLOVERRIDES=winedbg.exe=d" >> "$GITHUB_ENV"
+      # Off-device Wine contracts, never the console. The timer test opens no
+      # audio device. The D3D diagnostics are not wired yet: on this runner the
+      # d3d11 default mode takes an unhandled page fault inside the test exe.
+      - name: multimedia timer regression
+        run: bash src/xbox-test/audio/timer-test.sh
+      # Guest IPC gate (#178), Wine only: pipe, mapping and events across real
+      # processes. It does not close the console gate.
+      - name: guest IPC gate (named pipe, shared memory, events)
+        run: bash src/xbox-test/uwph/kernel32/test.sh ipc_gate
+  diag-fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install cross compilers and PE tools
+        timeout-minutes: 30
+        uses: ./.github/actions/apt-install
+        with:
+          packages: g++-mingw-w64-x86-64 gcc-mingw-w64-i686 llvm lld python3-pefile
+      # The console self-test's fixtures must build from source at package time
+      # and stay small; the script fails on either. Running them is the console's
+      # job (LocalState\selftest.txt).
+      - name: build the console self-test fixtures
+        run: bash src/xbox-test/app/tests/build-diag-fixtures.sh "$RUNNER_TEMP/diag"
+      - name: per-game GAP lines from x64 and PE32 import tables
+        run: bash src/xbox-test/app/tests/launch-gap-fixtures.sh "$RUNNER_TEMP/diag"
+  x86-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install i686 cross compiler
+        timeout-minutes: 30
+        uses: ./.github/actions/apt-install
+        with:
+          packages: gcc-mingw-w64-i686 g++-mingw-w64-i686 gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 wine wine64 mono-devel llvm lld
+      - name: embedded Mono AnyCPU host and exit code
+        run: bash src/xbox-test/app/tests/mono-host.sh
+      - name: FNA3D driver pin on the Win32 environment API (Wine)
+        run: bash src/xbox-test/app/tests/fna-driver.sh --wine
+      - name: x86 execution core (hardware-compared ALU, faults, thunks, owned i686 fixture)
+        run: bash src/xbox-test/app/tests/x86-core.sh
+      - name: x86 dynamic binary translation spike (randomized interpreter comparison)
+        run: bash src/xbox-test/app/tests/x86-dbt.sh
+      - name: "Play import gap summary fixture (x64 and x86)"
+        run: bash src/xbox-test/app/tests/gap-summary.sh
+      - name: "x86 guest surface (mingw CRT program through the interpreter: printf, heap, TLS, VirtualAlloc)"
+        run: bash src/xbox-test/app/tests/x86-guest.sh
+      - name: x86 waveOut callbacks, format query, reset position and callback close
+        run: bash src/xbox-test/app/tests/x86-waveout-integration.sh
+      - name: "DirectSound ring locks, cursors and notification crossings"
+        run: bash src/xbox-test/uwph/dsound/ring-test.sh
+      - name: "x86 OpenGL thunks (WGL context, client arrays and readback via host shim)"
+        run: bash src/xbox-test/app/tests/x86-gl.sh
+      - name: "x86 gdi32 routes and host-backed user32 windows"
+        run: bash src/xbox-test/app/tests/x86-gdi32.sh
+      - name: "x86 remaining user32 import contracts"
+        run: bash src/xbox-test/app/tests/x86-user32.sh
+      - name: "x86 Winsock and XInput ordinal contracts"
+        run: bash src/xbox-test/app/tests/x86-socket-input.sh
+      - name: "x86 Winsock2 forwarders end-to-end (Win64 host + i686 guest under Wine)"
+        run: bash src/xbox-test/app/tests/x86-play-ws2.sh
+      - name: "x86 MSVC CRT startup window mode"
+        run: g++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/x86-crt-startup.cpp -o "$RUNNER_TEMP/x86-crt-startup" && "$RUNNER_TEMP/x86-crt-startup"
+      - name: "x86 D3DX9 math registrations and semantics"
+        run: bash src/xbox-test/app/tests/x86-d3dx.sh
+      - name: "x86 D3D11 bridge slot audit against the SDK vtable order (x64 and i686)"
+        run: x86_64-w64-mingw32-g++ -std=c++17 -fsyntax-only src/xbox-test/app/tests/x86-d3d11-slots.cpp && i686-w64-mingw32-g++ -std=c++17 -fsyntax-only src/xbox-test/app/tests/x86-d3d11-slots.cpp
+      - name: "x86 D3D11 bridge audit (slot tables, bridged arity, PE32 struct layouts)"
+        run: bash src/xbox-test/app/tests/x86-d3d11.sh
+      - name: "x86 kernel32 code-page validation"
+        run: g++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/x86-nls.cpp -o "$RUNNER_TEMP/x86-nls" && "$RUNNER_TEMP/x86-nls"
+      - name: "x86 locale, SList and environment APIs"
+        run: g++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/x86-locale-slist-env.cpp -o "$RUNNER_TEMP/x86-locale-slist-env" && "$RUNNER_TEMP/x86-locale-slist-env"
+      - name: "x86 kernel32 synchronization handle semantics"
+        run: bash src/xbox-test/app/tests/x86-sync.sh
+      - name: "x86 kernel32 file, attribute, size and time APIs"
+        run: bash src/xbox-test/app/tests/x86-file.sh
+      - name: "x86 kernel32 version info and VerQueryValue"
+        run: bash src/xbox-test/app/tests/x86-version.sh
+      - name: "x86 winmm timer and system time APIs"
+        run: i686-w64-mingw32-g++ -std=c++17 -Wall -Wextra -Werror -DX86_TIME_DECLARATIONS_ONLY -fsyntax-only src/xbox-test/app/tests/x86-time.cpp && g++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/x86-time.cpp -o "$RUNNER_TEMP/x86-time" && "$RUNNER_TEMP/x86-time"
+      - name: "x86 kernel32 TLS slot semantics"
+        run: g++ -std=c++17 -O2 -Wall -Wextra -Werror src/xbox-test/app/tests/x86-tls-api.cpp -o "$RUNNER_TEMP/x86-tls-api" && "$RUNNER_TEMP/x86-tls-api"
+      - name: "x86 kernel32 locale format APIs"
+        run: bash src/xbox-test/app/tests/x86-locale.sh
+      - name: "x86 host locale size query contract (play_locale_call under wine)"
+        run: bash src/xbox-test/app/tests/x86-play-locale.sh
+      - name: "x86 guest DLL loading (PE32 chain, DllMain, LoadLibrary/GetProcAddress, OS forwarders, cycles)"
+        run: bash src/xbox-test/app/tests/x86-dll.sh
+      - name: "x86 implicit TLS (PE32 TLS directory, block copy, callbacks; negative control)"
+        run: bash src/xbox-test/app/tests/x86-tls.sh
+      - name: "x86 COM thunks (guest proxies, vtable stubs, refcounts, fault-by-name against a mock host object)"
+        run: bash src/xbox-test/app/tests/x86-com.sh
+      - name: "x86 oleaut32 BSTR/VARIANT and COM proxy route contracts"
+        run: bash src/xbox-test/app/tests/x86-oleaut.sh
+      - name: "x86 ole32 contracts and deferred DirectSound COM initialization (native and Wine)"
+        run: |
+          bash src/xbox-test/app/tests/x86-ole32.sh
+          bash src/xbox-test/app/tests/x86-ole32.sh --wine
+      - name: "x86 launch route (i686 fixture through the launcher's PE32 entry point and result mapping)"
+        run: bash src/xbox-test/app/tests/x86-launch-route.sh
+      - name: "x86 API-set imports (api-ms-win-crt/core names bind by the documented policy; unmapped names stay unresolved; UCRT arity table)"
+        run: bash src/xbox-test/app/tests/x86-apiset.sh
+      - name: "x86 API-set CRT structure layout comparison"
+        run: bash src/xbox-test/app/tests/x86-apiset-layout.sh
+      - name: "x86 C++ runtime fixture (iostream, std::string, exceptions, std::thread)"
+        run: bash src/xbox-test/app/tests/x86-cxxrt.sh
+      - name: "x86 C++ runtime fixture, wine cross-check (skips when wine cannot run PE32)"
+        run: bash src/xbox-test/app/tests/x86-cxxrt.sh --wine
+      - name: "x86 PEB.Ldr module lists and per-thread TEB32"
+        run: bash src/xbox-test/app/tests/x86-ldr.sh
+      - name: "x86 guest WndProc callbacks, CREATESTRUCT, subclassing and vetoes"
+        run: bash src/xbox-test/app/tests/x86-wndproc.sh
+      - name: "x86 Wine .spec thunk signatures, typed binders and mismatch rejection"
+        run: bash src/xbox-test/app/tests/x86-spec-thunks.sh
+  # TODO: on-device sections of src/xbox-test/smoke-all.sh need a console and cannot run in GitHub Actions.
